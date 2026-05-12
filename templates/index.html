@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaash Etsy to Shopify Converter</title>
+    <style>
+        body {
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #f4f7fb;
+            color: #1f2937;
+            margin: 0;
+            padding: 0;
+        }
+
+        .page {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 28px 24px 48px;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 2rem;
+        }
+
+        .panel {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+
+        .panel small {
+            color: #6b7280;
+        }
+
+        form {
+            display: grid;
+            gap: 16px;
+        }
+
+        label {
+            font-weight: 600;
+            color: #111827;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 12px;
+            background: #f9fafb;
+        }
+
+        button {
+            width: max-content;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 12px;
+            background-color: #2563eb;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+
+        button:hover {
+            background-color: #1d4ed8;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .status-pill {
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+
+        .error-banner {
+            background: #fee2e2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+            padding: 18px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+            margin-bottom: 22px;
+        }
+
+        .stat-card {
+            padding: 18px;
+            border-radius: 16px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+
+        .stat-card strong {
+            display: block;
+            font-size: 1.85rem;
+            margin-bottom: 6px;
+        }
+
+        .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+
+        .result-table th,
+        .result-table td {
+            text-align: left;
+            padding: 12px 14px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .result-table th {
+            background: #f8fafc;
+            font-size: 0.95rem;
+            color: #374151;
+        }
+
+        .result-table tbody tr:hover {
+            background: #f3f4f6;
+        }
+
+        .download-bar {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: center;
+            margin-top: 18px;
+        }
+
+        .download-button {
+            background: #14b8a6;
+        }
+
+        .download-button:hover {
+            background: #0f766e;
+        }
+
+        .note {
+            color: #475569;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="panel">
+            <h1>Kaash Etsy to Shopify Converter</h1>
+            <p class="note">Upload your old Etsy export and latest Etsy export to compare unique listings and generate Shopify-ready data.</p>
+
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div>
+                    <label for="old_file">Old Etsy CSV</label><br>
+                    <input type="file" id="old_file" name="old_file" accept=".csv" required>
+                </div>
+
+                <div>
+                    <label for="new_file">New Etsy CSV</label><br>
+                    <input type="file" id="new_file" name="new_file" accept=".csv" required>
+                </div>
+
+                <button type="submit">Compare Listings</button>
+            </form>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const uploadForm = document.getElementById('uploadForm');
+        const resultsContainer = document.getElementById('results');
+
+        let latestCsv = '';
+
+        uploadForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            resultsContainer.innerHTML = '<div class="status-bar"><span class="status-pill">Working</span> Comparing files, please wait...</div>';
+
+            const formData = new FormData(this);
+            const response = await fetch('/api/compare', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                renderError(data.error || 'An unexpected error occurred.');
+                return;
+            }
+
+            renderResults(data);
+        });
+
+        function renderError(message) {
+            latestCsv = '';
+            resultsContainer.innerHTML = `
+                <div class="error-banner">
+                    <strong>Error</strong>
+                    <p>${escapeHtml(message)}</p>
+                </div>
+            `;
+        }
+
+        function renderResults(data) {
+            const listings = data.new_listings || [];
+            const uniqueCount = data.unique_products || 0;
+            latestCsv = encodeCsv(listings);
+
+            const tableRows = listings.slice(0, 25).map((item, index) => {
+                return `
+                    <tr>
+                        <td>${index + 1}</td>
+                        <td>${escapeHtml(item.Handle || item.Title || '')}</td>
+                        <td>${escapeHtml(item.Title || '')}</td>
+                        <td>${escapeHtml(item['Variant Price'] || '')}</td>
+                        <td>${escapeHtml(item['Image Src'] || '')}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const noListings = listings.length === 0 ? '<p>No new unique listings found.</p>' : '';
+
+            resultsContainer.innerHTML = `
+                <div class="panel">
+                    <div class="status-bar">
+                        <span class="status-pill">Success</span>
+                        <span>Found ${listings.length} Shopify rows across ${uniqueCount} unique product(s).</span>
+                    </div>
+
+                    <div class="summary">
+                        <div class="stat-card">
+                            <strong>${listings.length}</strong>
+                            Shopify rows generated
+                        </div>
+                        <div class="stat-card">
+                            <strong>${uniqueCount}</strong>
+                            Unique products
+                        </div>
+                        <div class="stat-card">
+                            <strong>${Math.min(listings.length, 25)}</strong>
+                            Rows shown in preview
+                        </div>
+                    </div>
+
+                    <div class="download-bar">
+                        <p class="note">Review the first unique listings below, then download a Shopify-compatible CSV.</p>
+                        <button class="download-button" onclick="downloadCsv()">Download Shopify CSV</button>
+                    </div>
+
+                    ${noListings}
+
+                    ${listings.length > 0 ? `
+                    <div style="overflow-x:auto;">
+                        <table class="result-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Handle</th>
+                                    <th>Title</th>
+                                    <th>Price</th>
+                                    <th>Image URL</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${tableRows}
+                            </tbody>
+                        </table>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function escapeHtml(text) {
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function encodeCsv(listings) {
+            const headers = listings.length ? Object.keys(listings[0]) : [];
+            const rows = listings.map(row => {
+                return headers.map(header => {
+                    const value = row[header] ?? '';
+                    const escaped = String(value).replace(/"/g, '""');
+                    return `"${escaped}"`;
+                }).join(',');
+            });
+            return [headers.join(','), ...rows].join('\r\n');
+        }
+
+        function downloadCsv() {
+            if (!latestCsv) {
+                renderError('No data available to download.');
+                return;
+            }
+            const blob = new Blob([latestCsv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'shopify-new-listings.csv';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
